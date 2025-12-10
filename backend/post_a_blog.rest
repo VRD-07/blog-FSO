@@ -1,8 +1,10 @@
 POST http://localhost:3003/api/blogs
 Content-Type: application/json
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6IlZSRCIsImlkIjoiNjkyNDgxOTA1Yzg3ZGJhMmJjN2UxNGI4IiwiaWF0IjoxNzY0MDAwNzE1fQ.uTNyeJyxqVHdrbEMI1qO4oo5KWGEh2wg-3qkW-zvtlg
 
-{"title" : "This is my second blog",
+{
+"title" : "Something News", 
 "author" : "Vaibhav Dawange",
 "url" : "vrd-blogs.in",
-"likes" : 75
+"likes" : 4
 }
