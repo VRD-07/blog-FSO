@@ -16,7 +16,16 @@ const User = require("../models/user");
 const api = supertest(app);
 
 beforeEach(async () => {
+  // reset blogs and users for predictable auth & data
   await Blog.deleteMany({});
+  await User.deleteMany({});
+
+  // create a test user for authenticated requests
+  const passwordHash = await bcrypt.hash("sekret", 10);
+  const user = new User({ username: "root", name: "Root User", passwordHash });
+  await user.save();
+
+  // insert initial blogs
   await Blog.insertMany(initialBlogs);
 });
 
@@ -40,7 +49,7 @@ test("blogs contains id and not __id", async () => {
   assert(blogs[0]._id === undefined);
 });
 
-test("a valid blog is added", async () => {
+test("a valid blog is added (auth required)", async () => {
   const newBlog = {
     title: "What si Web dev ?",
     author: "Aregato osaymas",
@@ -48,8 +57,17 @@ test("a valid blog is added", async () => {
     likes: 7,
   };
 
+  // login to get token
+  const loginRes = await api
+    .post("/api/login")
+    .send({ username: "root", password: "sekret" })
+    .expect(200);
+
+  const token = loginRes.body.token;
+
   await api
     .post("/api/blogs")
+    .set("Authorization", `Bearer ${token}`)
     .send(newBlog)
     .expect(201)
     .expect("Content-Type", /application\/json/);
@@ -65,15 +83,23 @@ test("a valid blog is added", async () => {
   assert.strictEqual(savedBlog.likes, newBlog.likes);
 });
 
-test("Blog without likes have likes 0", async () => {
+test("Blog without likes have likes 0 (auth required)", async () => {
   const newBlog = {
     title: "What si Web dev ?",
     author: "Aregato osaymas",
     url: "https://example.com/web-sev-intro",
   };
 
+  const loginRes = await api
+    .post("/api/login")
+    .send({ username: "root", password: "sekret" })
+    .expect(200);
+
+  const token = loginRes.body.token;
+
   await api
     .post("/api/blogs")
+    .set("Authorization", `Bearer ${token}`)
     .send(newBlog)
     .expect(201)
     .expect("Content-Type", /application\/json/);
@@ -84,36 +110,71 @@ test("Blog without likes have likes 0", async () => {
   assert.strictEqual(savedBlog.likes, 0);
 });
 
-test("fails with status 400 if title is missing", async () => {
+test("fails with status 400 if title is missing (auth required)", async () => {
   const newBlog = {
     author: "Vaibhav",
     url: "http://example.com",
     likes: 5,
   };
 
-  const result = await api.post("/api/blogs").send(newBlog).expect(400);
+  const loginRes = await api
+    .post("/api/login")
+    .send({ username: "root", password: "sekret" })
+    .expect(200);
+
+  const token = loginRes.body.token;
+
+  const result = await api
+    .post("/api/blogs")
+    .set("Authorization", `Bearer ${token}`)
+    .send(newBlog)
+    .expect(400);
 
   assert(result.body.error.includes("title"));
 });
 
-test("fails with status 400 if url is missing", async () => {
+test("fails with status 400 if url is missing (auth required)", async () => {
   const newBlog = {
     title: "New Blog",
     author: "Vaibhav",
     likes: 5,
   };
 
-  const result = await api.post("/api/blogs").send(newBlog).expect(400);
+  const loginRes = await api
+    .post("/api/login")
+    .send({ username: "root", password: "sekret" })
+    .expect(200);
+
+  const token = loginRes.body.token;
+
+  const result = await api
+    .post("/api/blogs")
+    .set("Authorization", `Bearer ${token}`)
+    .send(newBlog)
+    .expect(400);
 
   assert(result.body.error.includes("url"));
 });
 
-describe.only("when there is initially one user in db", () => {
+test("fails with status 401 if token not provided when creating a blog", async () => {
+  const newBlog = {
+    title: "Unauthorized blog",
+    author: "No Token",
+    url: "https://no-token.example",
+    likes: 1,
+  };
+
+  const result = await api.post("/api/blogs").send(newBlog).expect(401);
+
+  assert(result.body.error.includes("token"));
+});
+
+describe("when there is initially one user in db", () => {
   beforeEach(async () => {
     await User.deleteMany({});
 
     const passwordHash = await bcrypt.hash("sekret", 10);
-    const user = new User({ username: "root", passwordHash });
+    const user = new User({ username: "root", name: "Root User", passwordHash });
 
     await user.save();
   });
@@ -141,26 +202,26 @@ describe.only("when there is initially one user in db", () => {
   });
 });
 
- test('creation fails with proper statuscode and message if username already taken', async () => {
-    const usersAtStart = await usersInDb()
+test("creation fails with proper statuscode and message if username already taken", async () => {
+  const usersAtStart = await usersInDb();
 
-    const newUser = {
-      username: 'root',
-      name: 'Superuser',
-      password: 'salainen',
-    }
+  const newUser = {
+    username: "root",
+    name: "Superuser",
+    password: "salainen",
+  };
 
-    const result = await api
-      .post('/api/users')
-      .send(newUser)
-      .expect(400)
-      .expect('Content-Type', /application\/json/)
+  const result = await api
+    .post("/api/users")
+    .send(newUser)
+    .expect(400)
+    .expect("Content-Type", /application\/json/);
 
-    const usersAtEnd = await usersInDb()
-    assert(result.body.error.includes('expected `username` to be unique'))
+  const usersAtEnd = await usersInDb();
+  assert(result.body.error.includes("expected `username` to be unique"));
 
-    assert.strictEqual(usersAtEnd.length, usersAtStart.length)
-  })
+  assert.strictEqual(usersAtEnd.length, usersAtStart.length);
+});
 
 after(async () => {
   await mongoose.connection.close();

@@ -1,25 +1,20 @@
 const blogsRouter = require("express").Router();
-const { request, response } = require("../app");
 const Blog = require("../models/blog");
 const User = require("../models/user");
 const jwt = require("jsonwebtoken");
+const middleware = require("../utils/middleware");
 
 blogsRouter.get("/", async (request, response) => {
   const blogs = await Blog.find({}).populate("user", { username: 1, name: 1 });
   response.json(blogs);
 });
 
-blogsRouter.post("/", async (request, response, next) => {
+blogsRouter.post("/", middleware.userExtractor, async (request, response, next) => {
   const body = request.body;
-
-  const decodedToken = jwt.verify(request.token, process.env.SECRET);
-  if (!decodedToken.id) {
-    return response.status(401).json({ error: "token invalid" });
-  }
   const user = request.user;
 
   if (!user) {
-    return response.status(400).json({ error: "userId missing or not valid" });
+    return response.status(401).json({ error: "token missing or invalid" });
   }
 
   if (!body.title) {
@@ -45,7 +40,7 @@ blogsRouter.post("/", async (request, response, next) => {
   response.status(201).json(savedBlog);
 });
 
-blogsRouter.delete("/:id", async (request, response, next) => {
+blogsRouter.delete("/:id", middleware.userExtractor, async (request, response, next) => {
   const user = request.user;
 
   const blog = await Blog.findById(request.params.id);
